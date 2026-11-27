@@ -40,7 +40,7 @@ namespace StarterProject.Middlewares.Transformers
                     ["200"] = new OpenApiResponse()
                     {
                         Description = "No description",
-                        Content = new Dictionary<string, OpenApiMediaType>
+                        Content = new Dictionary<string, OpenApiContentMediaType>
                         {
                             ["application/json"] = new OpenApiMediaType()
                             {

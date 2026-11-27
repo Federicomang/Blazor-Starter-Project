@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.JSInterop;
+using BlazorFeatures.Tools.Client;
 using StarterProject.Client;
 using StarterProject.Client.Extensions;
 using System.Globalization;
+using BlazorFeatures.Base.Extensions;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
 
@@ -11,7 +13,9 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthenticationStateDeserialization();
 
 builder.Services.AddSharedServices(features =>
-    features.AddAssemblyContaining<ApplicationConstants>());
+    features.AddAssemblies(
+        typeof(ApplicationConstants).Assembly,
+        typeof(BlazorFeaturesToolsClientAssemblyMarker).Assembly));
 
 builder.Services.AddHttpClient(ApplicationConstants.DefaultHttpClientName, client =>
 {
@@ -21,8 +25,10 @@ builder.Services.AddHttpClient(ApplicationConstants.DefaultHttpClientName, clien
 builder.Services.AddScoped(sp => sp.GetRequiredService<IHttpClientFactory>().CreateClient(ApplicationConstants.DefaultHttpClientName));
 
 var app = builder.Build();
+var services = app.Services;
+services.UseFeatures();
 
-var js = app.Services.GetRequiredService<IJSRuntime>();
+var js = services.GetRequiredService<IJSRuntime>();
 var culture = await js.InvokeAsync<string>("blazorCulture.get");
 
 if (!string.IsNullOrWhiteSpace(culture))

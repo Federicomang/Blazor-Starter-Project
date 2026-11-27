@@ -258,7 +258,7 @@ Conseguenza: una pagina `InteractiveServer` usa direttamente la feature server; 
 
 Entrambi gli host chiamano `AddSharedServices()`, che a sua volta chiama `services.AddFeatures()`.
 
-In fase di startup, `AddFeatures` parte dagli assembly caricati nell'`AppDomain`, applica le aggiunte/rimozioni configurate in `FeatureConfigBuilder` e considera quelli marcati con `[FeatureAssembly(...)]`.
+In fase di startup, `AddFeatures` parte per default dagli assembly caricati nell'`AppDomain`, applica le aggiunte/rimozioni configurate in `FeatureConfigBuilder` e considera quelli marcati con `[FeatureAssembly(...)]`. `ScanLoadedAssemblies` vale `true` per compatibilità; impostandolo a `false` vengono analizzati soltanto gli assembly aggiunti esplicitamente.
 
 Per l'ambiente corrente:
 
@@ -308,6 +308,9 @@ La 1.5.7 consente di rendere deterministica la discovery senza dipendere dal fat
 ```csharp
 services.AddFeatures(config =>
 {
+    config.ScanLoadedAssemblies = false;
+    config.AddAssemblyContaining<FeatureConfigBuilder>(); // runtime client
+    config.AddAssemblyContaining<ServerFeatureService>(); // runtime server, solo nell'host
     config.AddAssemblyContaining<MyAddon.Client.AddonAssemblyMarker>();
     config.AddAssemblyContaining<MyAddon.Server.AddonAssemblyMarker>(); // solo host server
 });
@@ -318,10 +321,14 @@ API disponibili:
 - `AddAssemblyContaining<T>()`: aggiunge l'assembly che contiene `T`;
 - `AddAssemblies(params Assembly[])`: aggiunge assembly già risolti;
 - `RemoveAssembly(Assembly)`: esclude un assembly dalla scansione;
+- `ScanLoadedAssemblies`: include gli assembly già caricati; il default è `true`;
 - `ApplicationRenderType`: configura il cascading value usato dall'app;
-- `OptionsConfigurator`: modifica le option di feature scoperte.
+- `OptionsConfigurator` modifica le opzioni di feature e di pacchetto scoperte.
 
 La lista viene deduplicata prima della scansione. Per gli add-on usare sempre un marker pubblico e `AddAssemblyContaining<T>()`: è più esplicito e verificabile della sola scansione dell'`AppDomain`.
+In modalità esplicita va incluso anche l'assembly runtime attivo (`BlazorFeatures.Base.Client`
+nel browser oppure `BlazorFeatures.Base.Server` nell'host); in caso contrario lo startup
+fallisce indicando che manca il runtime handler.
 
 Se `AddSharedServices()` incapsula `AddFeatures()`, farle accettare una callback o una lista di assembly:
 
@@ -749,10 +756,13 @@ public static void MapEndpoints(IEndpointRouteBuilder builder)
 Durante lo startup:
 
 ```csharp
-app.UseFeatureEndpoints();
+app.UseFeatures();
 ```
 
-scansiona gli assembly server catalogati e invoca automaticamente tutti i `MapEndpoints`.
+esegue una sola volta gli hook di startup, valida le capability richieste e infine
+scansiona gli assembly server catalogati invocando tutti i `MapEndpoints`.
+Una seconda chiamata fallisce esplicitamente. Quando serve esclusivamente il mapping,
+è disponibile `app.MapFeatureEndpoints()`; anche questo mapping è one-shot.
 
 Linee guida:
 
@@ -770,22 +780,64 @@ Lo Starter aggiunge transformer OpenAPI che riconoscono le request feature e des
 
 ### 10.1 Servizi aggiuntivi con `IFeatureRegistrationHandler`
 
-Una classe concreta può implementare l'interfaccia e registrare dipendenze prima/dopo la registrazione automatica delle feature:
+Una classe concreta può implementare l'interfaccia per registrare le proprie dipendenze
+durante la composizione e, solo quando necessario, eseguire un hook dopo la costruzione
+del service provider:
 
 ```csharp
 public sealed class AddonRegistration : IFeatureRegistrationHandler
 {
-    public static void BeforeRegistration(IServiceCollection services)
-        => services.AddOptions<MyAddonOptions>();
+    public static void BeforeRegistration(FeatureRegistrationConfig config)
+    {
+        config.Services.AddOptions<MyAddonOptions>();
+        config.RequireCapability<BackgroundJobsCapability>();
+    }
 
-    public static void AfterRegistration(IServiceCollection services)
-        => services.AddScoped<IWidgetRepository, WidgetRepository>();
+    public static void AfterRegistration(IServiceProvider services)
+    {
+        // Non aggiungere servizi e non avviare server o thread in questo hook.
+    }
 }
 ```
 
 La classe deve trovarsi in un assembly compatibile incluso nella scansione di `AddFeatures`.
+`AfterRegistration` viene eseguito una volta da `UseFeatures` e non può modificare il
+container già costruito. Processi longevi devono usare `IHostedService`; middleware,
+storage e server condivisi appartengono al composition root.
 
-### 10.2 Lifetime e interfacce aggiuntive
+### 10.2 Capability e infrastrutture condivise
+
+Un add-on che necessita di un'infrastruttura globale dichiara una capability, ma non
+sceglie né avvia autonomamente il provider. Il tipo marker deve vivere in un assembly
+di contratti condiviso:
+
+```csharp
+public sealed class BackgroundJobsCapability;
+```
+
+Il consumer dichiara il requisito nel proprio registration handler:
+
+```csharp
+config.RequireCapability<BackgroundJobsCapability>();
+```
+
+Il progetto host sceglie il provider nel composition root:
+
+```csharp
+builder.Services.AddFeatureCapability<BackgroundJobsCapability>("Hangfire");
+builder.Services.AddBlazorFeaturesHangfire();
+builder.Services.AddApplicationHangfire(connectionString);
+builder.Services.AddHangfireServer(); // Solo negli host che eseguono job.
+```
+
+Più feature possono richiedere la stessa capability. Zero provider o provider differenti
+per la stessa capability provocano un errore di startup con l'elenco dei consumer/provider.
+Registrare job, handler o contributi propri resta responsabilità del pacchetto; connection
+string, storage, middleware e avvio del server restano responsabilità dell'host.
+Il contesto e i filtri riutilizzabili vivono invece in `BlazorFeatures.Tools.Hangfire`,
+che non dipende da uno storage Hangfire specifico e non avvia server implicitamente.
+
+### 10.3 Lifetime e interfacce aggiuntive
 
 Il default delle feature è `Scoped`. È possibile cambiarlo:
 
@@ -802,19 +854,19 @@ public class EventBus : IBaseFeature<EventBus.Request, EmptyResponse>, IMyEventB
 
 Gli attributi sono ereditabili: se la classe server deriva dalla client, lifetime e interfacce aggiuntive vengono ereditati. Un singleton non deve dipendere da servizi scoped e deve essere thread-safe; sul server sarà condiviso tra richieste/circuiti.
 
-### 10.3 Policy dichiarative
+### 10.4 Policy dichiarative
 
 Una classe `IFeaturePolicy` espone staticamente la costruzione di una policy. `AddFeatures` la registra con `AddAuthorizationCore` nel client e `AddAuthorization` nel server. `[FeaturePolicyAuthorize<TPolicy>]` consente di referenziarla tramite attributo.
 
 La policy client serve a governare l'interfaccia, non sostituisce mai l'autorizzazione server.
 
-### 10.4 Componenti root
+### 10.5 Componenti root
 
 I componenti che implementano `IFeatureRootComponent` vengono raccolti in `FeatureRootComponentsManager`. `MainLayout.razor` li rende con `DynamicComponent` prima del layout principale.
 
 È utile per provider, modali globali, listener o overlay portati da un add-on. Il componente deve comunque dichiarare o ereditare un render mode compatibile e non deve duplicare provider già presenti.
 
-### 10.5 Estensioni EF Core
+### 10.6 Estensioni EF Core
 
 Un assembly server può fornire tipi `IDbContextExtension` con:
 
@@ -830,9 +882,21 @@ featureContainer.AddToDbContext(modelBuilder);
 
 Lo Starter attuale non effettua questa chiamata nel proprio `ApplicationDbContext`. Un add-on con entità EF non deve quindi presumere che la configurazione venga applicata automaticamente: integrare prima il container nel DbContext host e aggiungere migration nel progetto corretto.
 
-### 10.6 Option di feature
+### 10.6 Opzioni di feature e di pacchetto
 
-Una classe di opzioni può implementare `IFeatureOptions<TFeature>`. `AddFeatures` ne crea un'istanza e applica l'eventuale `OptionsConfigurator` globale. Usare questo meccanismo per configurazione statica di feature; usare il normale options pattern dell'host quando servono binding da `IConfiguration`, validazione complessa o secret.
+Le opzioni di una feature possono implementare `IFeatureOptions<TFeature>`. Le opzioni condivise da un pacchetto possono implementare direttamente `IFeatureOptions`. `AddFeatures` scopre queste classi negli assembly attivi, applica l'eventuale `OptionsConfigurator` e rende il risultato disponibile tramite `IOptions<TOptions>`.
+
+Per esempio, nel callback di `AddFeatures` (o di `AddSharedServices` nello StarterProject) si può cambiare la dimensione dei batch delle operazioni durevoli:
+
+```csharp
+features.OptionsConfigurator = options =>
+{
+    if (options is DurableOperationServerOptions serverOptions)
+        serverOptions.EventBatchSize = 100;
+};
+```
+
+Se si cambia `RoutePrefix`, impostare lo stesso valore in `DurableOperationServerOptions` per l'host server e in `DurableOperationClientOptions` negli host che effettuano le chiamate HTTP.
 
 ### 10.7 Paginazione e ordinamento query in 1.5.7
 

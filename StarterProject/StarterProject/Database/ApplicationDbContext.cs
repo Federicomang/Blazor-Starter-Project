@@ -1,8 +1,10 @@
-﻿using Microsoft.AspNetCore.Identity;
+﻿using BlazorFeatures.Tools.Operations.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using StarterProject.Database.Entities;
 using StarterProject.Database.Entities.OpenIddict;
+using System.Reflection.Emit;
 
 namespace StarterProject.Database
 {
@@ -53,6 +55,8 @@ namespace StarterProject.Database
             builder.Entity<OpenIddictScope>().ToTable("OpenIddictScopes", IDENTITY_SCHEMA);
             builder.Entity<OpenIddictToken>().ToTable("OpenIddictTokens", IDENTITY_SCHEMA);
             builder.Entity<Identifier>().ToTable(nameof(Identifiers), IDENTITY_SCHEMA);
+
+            builder.AddDurableOperations("operations");
         }
     }
 }

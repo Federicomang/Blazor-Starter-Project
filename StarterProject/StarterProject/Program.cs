@@ -1,6 +1,11 @@
 ﻿using BlazorFeatures.Abstractions;
 using BlazorFeatures.Base.Server;
 using BlazorFeatures.Base.Server.Extensions;
+using BlazorFeatures.Tools.Client;
+using BlazorFeatures.Tools.Server;
+using BlazorFeatures.Tools.Server.Operations;
+using BlazorFeatures.Tools.Operations.EntityFrameworkCore;
+using BlazorFeatures.Tools.Operations.Hangfire;
 using Duende.AccessTokenManagement;
 using FluentValidation;
 using Hangfire;
@@ -250,7 +255,11 @@ builder.Services.AddCascadingAuthenticationState();
 
 builder.Services.AddServerFeatureBehavior<FluentValidationFeatureBehavior>();
 builder.Services.AddSharedServices(features =>
-    features.AddAssemblies(clientAssembly, thisAssembly));
+    features.AddAssemblies(
+        clientAssembly,
+        thisAssembly,
+        typeof(BlazorFeaturesToolsClientAssemblyMarker).Assembly,
+        typeof(BlazorFeaturesToolsServerAssemblyMarker).Assembly));
 
 builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<IFeatureCallerContextEnricher, FeatureContextEnricher>());
 builder.Services.AddScoped<ClaimsEnricher>();
@@ -288,6 +297,8 @@ builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")).AddInterceptors(sp.GetServices<IInterceptor>());
     options.UseOpenIddict<OpenIddictApplication, OpenIddictAuthorization, OpenIddictScope, OpenIddictToken, string>();
 });
+
+builder.Services.AddEntityFrameworkDurableOperations<ApplicationDbContext>();
 
 builder.Services.AddHttpClient();
 
@@ -335,8 +346,14 @@ if (externalServices.Count > 0)
     }
 }
 
-// Add Hangfire services.
-builder.Services.AddHangfireInFeatures(builder.Configuration.GetConnectionString("DefaultConnection"));
+// Use Hangfire to schedule durable operations.
+builder.Services.AddHangfireDurableOperations();
+
+// The application composition root chooses the storage and its configuration.
+builder.Services.AddApplicationHangfire(builder.Configuration.GetConnectionString("DefaultConnection"));
+
+// This host processes jobs. API-only hosts can omit this registration.
+builder.Services.AddHangfireServer();
 
 var app = builder.Build();
 
@@ -348,11 +365,7 @@ if (proxyEnabled)
 app.UseMiddleware<ExceptionMiddleware>();
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
-    app.UseWebAssemblyDebugging();
-}
-else
+if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
@@ -417,7 +430,9 @@ app.UseHangfireDashboard();
 //    return Results.BadRequest();
 //});
 
-app.UseFeatureEndpoints();
+app.UseFeatures();
+
+app.MapDurableOperationEndpoints().RequireAuthorization();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

@@ -21,12 +21,12 @@ namespace StarterProject.Middlewares.Transformers
             if (attributes.Count == 0)
                 return;
 
-            var content = new Dictionary<string, OpenApiMediaType>();
+            var content = new Dictionary<string, OpenApiContentMediaType>();
 
             foreach(var attr in attributes)
             {
                 var schema = await context.GetOrCreateSchemaAsync(attr.RequestType, cancellationToken: cancellationToken);
-                if(content.TryGetValue(attr.ContentType, out OpenApiMediaType? value) && value != null)
+                if(content.TryGetValue(attr.ContentType, out var value) && value != null)
                 {
                     if(value.Schema!.OneOf == null)
                     {

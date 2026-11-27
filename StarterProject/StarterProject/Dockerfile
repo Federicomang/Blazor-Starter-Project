@@ -1,5 +1,7 @@
+ARG DOTNET_VERSION=10.0
+
 # Base image
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION} AS base
 
 # Install tzdata (required for timezone support)
 USER root
@@ -15,20 +17,18 @@ WORKDIR /app
 EXPOSE 8080
 
 # Build stage
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-ARG BUILD_CONFIGURATION=Release
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
-COPY ["StarterProject/StarterProject/StarterProject.csproj", "StarterProject/StarterProject/"]
-COPY ["StarterProject/StarterProject.Client/StarterProject.Client.csproj", "StarterProject/StarterProject.Client/"]
-RUN dotnet restore "./StarterProject/StarterProject/StarterProject.csproj"
-COPY . .
-WORKDIR "/src/StarterProject/StarterProject"
-RUN dotnet build "./StarterProject.csproj" -c $BUILD_CONFIGURATION -o /app/build
+COPY StarterProject/ ./StarterProject/
+COPY BlazorFeatures.Package/ ./BlazorFeatures.Package/
+COPY BlazorFeatures.Tools/ ./BlazorFeatures.Tools/
+WORKDIR /src/StarterProject/StarterProject/StarterProject
 
 # Publish stage
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "./StarterProject.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
+ARG DOTNET_VERSION
+RUN dotnet publish "./StarterProject.csproj" -c "$BUILD_CONFIGURATION" -f "net${DOTNET_VERSION}" -o /app/publish /p:UseAppHost=false
 
 # Final image
 FROM base AS final
