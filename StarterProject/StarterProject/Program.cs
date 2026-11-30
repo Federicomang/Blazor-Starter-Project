@@ -30,7 +30,6 @@ using StarterProject.Database.Interceptors;
 using StarterProject.Extensions;
 using StarterProject.Features;
 using StarterProject.Infrastructure;
-using StarterProject.Infrastructure.Hangfire;
 using StarterProject.Infrastructure.Localization;
 using StarterProject.Middlewares;
 using StarterProject.OpenApi;
@@ -253,13 +252,40 @@ builder.Services.AddAuthorization(options =>
 
 builder.Services.AddCascadingAuthenticationState();
 
+var applicationConnection = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Configure the DefaultConnection database connection string.");
+
+builder.Services.AddDbContextFactory<ApplicationDbContext>((sp, options) =>
+{
+    options.UseSqlServer(applicationConnection).AddInterceptors(sp.GetServices<IInterceptor>());
+    options.UseOpenIddict<OpenIddictApplication, OpenIddictAuthorization, OpenIddictScope, OpenIddictToken, string>();
+}, ServiceLifetime.Scoped);
+
 builder.Services.AddServerFeatureBehavior<FluentValidationFeatureBehavior>();
 builder.Services.AddSharedServices(features =>
+{
+    features.SetDefaultDb<ApplicationDbContext>(applicationConnection);
     features.AddAssemblies(
         clientAssembly,
         thisAssembly,
         typeof(BlazorFeaturesToolsClientAssemblyMarker).Assembly,
-        typeof(BlazorFeaturesToolsServerAssemblyMarker).Assembly));
+        typeof(BlazorFeaturesToolsServerAssemblyMarker).Assembly);
+    features.AddAssemblyContaining<EntityFrameworkDurableOperationStartupOptions>();
+    features.AddAssemblyContaining<HangfireDurableOperationStartupOptions>();
+    features.OptionsConfigurator = options =>
+    {
+        switch (options)
+        {
+            case EntityFrameworkDurableOperationStartupOptions entityFramework:
+                entityFramework.Enabled = true;
+                break;
+            case HangfireDurableOperationStartupOptions hangfire:
+                hangfire.Enabled = true;
+                hangfire.RunWorker = true;
+                break;
+        }
+    };
+});
 
 builder.Services.TryAddEnumerable(ServiceDescriptor.Scoped<IFeatureCallerContextEnricher, FeatureContextEnricher>());
 builder.Services.AddScoped<ClaimsEnricher>();
@@ -291,14 +317,6 @@ foreach (var document in OpenApiDocumentNames.Documents)
         options.ConfigureStarterProjectOpenApi(document.Name);
     });
 }
-
-builder.Services.AddDbContext<ApplicationDbContext>((sp, options) =>
-{
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")).AddInterceptors(sp.GetServices<IInterceptor>());
-    options.UseOpenIddict<OpenIddictApplication, OpenIddictAuthorization, OpenIddictScope, OpenIddictToken, string>();
-});
-
-builder.Services.AddEntityFrameworkDurableOperations<ApplicationDbContext>();
 
 builder.Services.AddHttpClient();
 
@@ -345,15 +363,6 @@ if (externalServices.Count > 0)
         httpClientBuilder = httpClientBuilder.AddClientCredentialsTokenHandler(ClientCredentialsClientName.Parse(oauthService.Key));
     }
 }
-
-// Use Hangfire to schedule durable operations.
-builder.Services.AddHangfireDurableOperations();
-
-// The application composition root chooses the storage and its configuration.
-builder.Services.AddApplicationHangfire(builder.Configuration.GetConnectionString("DefaultConnection"));
-
-// This host processes jobs. API-only hosts can omit this registration.
-builder.Services.AddHangfireServer();
 
 var app = builder.Build();
 

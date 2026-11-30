@@ -12,10 +12,10 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\BlazorFeatures.Tools\BlazorFeatures.Tools\BlazorFeatures.Tools.Client.csproj" />
+    <PackageReference Include="BlazorFeatures.Tools.Client" Version="2.0.0" />
     <PackageReference Include="BitzArt.Blazor.State" Version="9.4.0" />
     <PackageReference Include="Blazilla" Version="2.4.2" />
-    <ProjectReference Include="..\..\..\BlazorFeatures.Package\BlazorFeatures.Base\BlazorFeatures.Base.csproj" />
+    <PackageReference Include="BlazorFeatures.Base.Client" Version="2.0.0" />
     <PackageReference Include="Extensions.MudBlazor.StaticInput" Version="4.1.0" />
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="$(DotNetPackageVersion)" />

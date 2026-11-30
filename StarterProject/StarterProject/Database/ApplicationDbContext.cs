@@ -4,11 +4,10 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using StarterProject.Database.Entities;
 using StarterProject.Database.Entities.OpenIddict;
-using System.Reflection.Emit;
 
 namespace StarterProject.Database
 {
-    public class ApplicationDbContext(DbContextOptions options) : IdentityDbContext<User, IdentityRole, string>(options)
+    public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : IdentityDbContext<User, IdentityRole, string>(options)
     {
         private const string IDENTITY_SCHEMA = "identity";
 

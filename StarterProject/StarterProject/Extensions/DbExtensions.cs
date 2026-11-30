@@ -16,12 +16,6 @@ namespace StarterProject.Extensions
 
             context.Database.Migrate();
 
-            var operationsContextFactory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<DurableOperationsDbContext>>();
-            await using (var operationsContext = await operationsContextFactory.CreateDbContextAsync())
-            {
-                await operationsContext.Database.MigrateAsync();
-            }
-
             using (var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>())
             {
                 var allRoles = ApplicationRoles.GetAllRoles();

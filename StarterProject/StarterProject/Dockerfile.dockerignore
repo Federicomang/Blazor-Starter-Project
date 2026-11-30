@@ -1,8 +1,6 @@
 *
 !StarterProject/
 !StarterProject/**
-!BlazorFeatures.Package/
-!BlazorFeatures.Package/**
 !BlazorFeatures.Tools/
 !BlazorFeatures.Tools/**
 **/.git

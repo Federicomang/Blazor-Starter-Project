@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>793b150e-cf9d-4908-a668-f6286d0b473a</UserSecretsId>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
-    <DockerfileContext>..\..\..</DockerfileContext>
+    <DockerfileContext>..\..</DockerfileContext>
     <DockerfileBuildArguments Condition="'$(TargetFramework)' == 'net11.0'">--build-arg DOTNET_VERSION=11.0</DockerfileBuildArguments>
     <DockerComposeProjectPath>..\..\docker-compose.dcproj</DockerComposeProjectPath>
   </PropertyGroup>
@@ -27,11 +27,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\StarterProject.Client\StarterProject.Client.csproj" />
-    <ProjectReference Include="..\..\..\BlazorFeatures.Tools\BlazorFeatures.Tools.Hangfire\BlazorFeatures.Tools.Hangfire.csproj" />
-    <ProjectReference Include="..\..\..\BlazorFeatures.Tools\BlazorFeatures.Tools.Server\BlazorFeatures.Tools.Server.csproj" />
-    <ProjectReference Include="..\..\..\BlazorFeatures.Tools\BlazorFeatures.Tools.Operations.EntityFrameworkCore\BlazorFeatures.Tools.Operations.EntityFrameworkCore.csproj" />
-    <ProjectReference Include="..\..\..\BlazorFeatures.Tools\BlazorFeatures.Tools.Operations.Hangfire\BlazorFeatures.Tools.Operations.Hangfire.csproj" />
-    <ProjectReference Include="..\..\..\BlazorFeatures.Package\BlazorFeatures.Base.Server\BlazorFeatures.Base.Server.csproj" />
+    <PackageReference Include="BlazorFeatures.Base.Server" Version="2.0.0" />
+    <PackageReference Include="BlazorFeatures.Tools.Hangfire" Version="1.0.0" />
+    <PackageReference Include="BlazorFeatures.Tools.Operations.EntityFrameworkCore" Version="1.0.0" />
+    <PackageReference Include="BlazorFeatures.Tools.Operations.Hangfire" Version="1.0.0" />
+    <PackageReference Include="BlazorFeatures.Tools.Server" Version="2.0.0" />
     <PackageReference Include="Duende.AccessTokenManagement" Version="4.3.0" />
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />

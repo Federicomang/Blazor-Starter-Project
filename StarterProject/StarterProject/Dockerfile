@@ -20,9 +20,7 @@ EXPOSE 8080
 FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 COPY StarterProject/ ./StarterProject/
-COPY BlazorFeatures.Package/ ./BlazorFeatures.Package/
-COPY BlazorFeatures.Tools/ ./BlazorFeatures.Tools/
-WORKDIR /src/StarterProject/StarterProject/StarterProject
+WORKDIR /src/StarterProject/StarterProject
 
 # Publish stage
 FROM build AS publish
