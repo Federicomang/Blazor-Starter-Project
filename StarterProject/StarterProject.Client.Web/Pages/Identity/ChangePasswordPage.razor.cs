@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using StarterProject.Client.Features.Identity;
 
-namespace StarterProject.Client.Pages.Identity
+namespace StarterProject.Client.Web.Pages.Identity
 {
     public partial class ChangePasswordPage
     {

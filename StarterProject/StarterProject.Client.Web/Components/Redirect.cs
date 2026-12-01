@@ -1,6 +1,6 @@
 ﻿using Microsoft.AspNetCore.Components;
 
-namespace StarterProject.Client.Components
+namespace StarterProject.Client.Web.Components
 {
     public class Redirect : ComponentBase
     {

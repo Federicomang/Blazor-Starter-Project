@@ -1,6 +1,7 @@
 ﻿@using BlazorFeatures.Abstractions.Enums
 @using BlazorFeatures.Base
 @rendermode InteractiveServer
+@inject BlazorFeatures.Base.Shared.Web.FeatureRootComponentsManager RootComponentsManager
 
 @if (ApplicationRenderType != RenderType.Client || RendererInfo.IsInteractive)
 {
@@ -8,7 +9,10 @@
     <MudPopoverProvider />
     <MudDialogProvider />
     <MudSnackbarProvider />
-    <EventManagerProvider />
+    @foreach (var componentType in RootComponentsManager.RootComponents)
+    {
+        <DynamicComponent Type="componentType" />
+    }
 }
 
 @code {

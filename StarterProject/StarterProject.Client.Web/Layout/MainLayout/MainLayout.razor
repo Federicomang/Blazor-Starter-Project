@@ -1,12 +1,5 @@
 ﻿@using BlazorFeatures.Abstractions.Enums
-@using BlazorFeatures.Base
 @inherits LayoutComponentBase
-@inject FeatureRootComponentsManager RootComponentsManager
-
-@foreach (var componentType in RootComponentsManager.RootComponents)
-{
-    <DynamicComponent Type="componentType" />
-}
 
 @if (ApplicationRenderType == RenderType.Client)
 {

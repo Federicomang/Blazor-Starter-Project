@@ -4,7 +4,7 @@ using MudBlazor;
 using OpenIddict.Abstractions;
 using CreateUserRequest = StarterProject.Client.Features.Identity.CreateUser.Request;
 
-namespace StarterProject.Client.Pages.Identity
+namespace StarterProject.Client.Web.Pages.Identity
 {
     public partial class CreateUser
     {

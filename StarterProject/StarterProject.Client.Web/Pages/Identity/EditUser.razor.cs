@@ -5,7 +5,7 @@ using OpenIddict.Abstractions;
 using StarterProject.Client.Features.Identity;
 using EditUserRequest = StarterProject.Client.Features.Identity.EditUser.Request;
 
-namespace StarterProject.Client.Pages.Identity
+namespace StarterProject.Client.Web.Pages.Identity
 {
     public partial class EditUser
     {

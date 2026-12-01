@@ -3,7 +3,7 @@ using BlazorFeatures.Base;
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 
-namespace StarterProject.Client.Layout.MainLayout
+namespace StarterProject.Client.Web.Layout.MainLayout
 {
     public partial class MainLayout
     {

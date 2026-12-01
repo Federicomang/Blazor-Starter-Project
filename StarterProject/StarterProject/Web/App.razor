@@ -1,7 +1,6 @@
-﻿@using System.Reflection
-@using BlazorFeatures.Abstractions.Enums
+﻿@using BlazorFeatures.Abstractions.Enums
 @using BlazorFeatures.Base
-@using StarterProject.Client
+@using StarterProject.Client.Web
 
 <!DOCTYPE html>
 <html lang="it">
@@ -33,5 +32,6 @@
     [CascadingParameter(Name = Constants.ApplicationRenderTypeKey)]
     private RenderType ApplicationRenderType { get; set; }
 
-    private IComponentRenderMode? ApplicationRenderMode => Constants.GetApplicationRenderMode(ApplicationRenderType);
+    private IComponentRenderMode? ApplicationRenderMode =>
+        BlazorFeatures.Base.Shared.Web.Constants.GetApplicationRenderMode(ApplicationRenderType);
 }

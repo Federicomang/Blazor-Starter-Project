@@ -1,4 +1,4 @@
-﻿@using StarterProject.Client.Layout.MainLayout
+﻿@using StarterProject.Client.Web.Layout.MainLayout
 @using System.Reflection
 @using BlazorFeatures.Base
 @inject FeatureSystemContainerService FeatureContainer
@@ -11,7 +11,7 @@
                     <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
                 </Authorizing>
                 <NotAuthorized>
-                    <StarterProject.Client.Pages.Identity.Login />
+                    <StarterProject.Client.Web.Pages.Identity.Login />
                 </NotAuthorized>
             </AuthorizeRouteView>
             <FocusOnNavigate RouteData="@routeData" Selector="h1" />

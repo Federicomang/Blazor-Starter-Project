@@ -25,7 +25,7 @@ namespace StarterProject.Client.Infrastructure
             }
         }
 
-        internal static List<string> GetSelectableRoles(IEnumerable<string> myRoles)
+        public static List<string> GetSelectableRoles(IEnumerable<string> myRoles)
         {
             if (!myRoles.Any()) return [];
             var roles = GetAllRoles();

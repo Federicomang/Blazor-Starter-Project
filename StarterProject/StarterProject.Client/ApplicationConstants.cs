@@ -8,7 +8,5 @@ namespace StarterProject.Client
             new CultureInfo("en-US"),
             new CultureInfo("it-IT")
         ];
-
-        internal const string DefaultHttpClientName = "MyApi";
     }
 }

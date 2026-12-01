@@ -1,6 +1,6 @@
 ﻿using BlazorFeatures.Abstractions;
 
-namespace StarterProject.Client.Extensions
+namespace StarterProject.Client.Web.Extensions
 {
     public static class PagedRequestExtensions
     {

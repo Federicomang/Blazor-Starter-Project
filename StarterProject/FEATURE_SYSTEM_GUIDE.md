@@ -1,4 +1,4 @@
-# BlazorFeatures 1.5.7: guida architetturale per StarterProject e progetti add-on
+# BlazorFeatures 3.0.0: guida architetturale per StarterProject e progetti add-on
 
 > Documento operativo per agenti e sviluppatori. Prima di modificare o ampliare il sistema, leggere almeno le sezioni **Modello mentale**, **Render mode**, **Flusso di esecuzione**, **Creare una feature** e **Vincoli da non violare**.
 
@@ -6,19 +6,10 @@
 
 Questo progetto usa un'architettura **vertical slice a feature**: una singola operazione applicativa espone un contratto `Request/Response` comune, ma possiede due comportamenti differenti a seconda del luogo in cui il codice sta girando:
 
-- nel browser WebAssembly, la feature client traduce l'operazione in una richiesta HTTP;
+- nel browser WebAssembly o in un client desktop configurato, la feature client traduce l'operazione in una richiesta HTTP;
 - nel processo server, la feature server esegue direttamente la business logic e può accedere a database, Identity, filesystem e altri servizi server-only.
 
-Il documento descrive:
-
-- lo Starter locale `StarterProject`;
-- i pacchetti `BlazorFeatures.Abstractions`, `BlazorFeatures.Base.Client` e `BlazorFeatures.Base.Server`;
-- il sorgente pubblico [Federicomang/BlazorFeatures.Base](https://github.com/Federicomang/BlazorFeatures.Base);
-- il sorgente pubblico fino alla revisione [`e03af9f`](https://github.com/Federicomang/BlazorFeatures.Base/tree/e03af9f013a929d979c25cd2938c3bf6e23ac7bd) del 2026-09-17, corrispondente alle API usate dai pacchetti **1.5.7**.
-
-Questa guida assume che i progetti host e gli add-on vengano allineati alla versione **1.5.7**. Le differenze di migrazione dalle versioni precedenti sono riepilogate nella sezione 5.3.
-
-> **Nota sulla versione:** la 1.5.7 include, oltre ad autorizzazione sulla feature concreta, `IHttpFeatureContext`, status HTTP, registry, pipeline e telemetria, il `FeatureCallerContext`, valori temporanei/permanenti con scope, isolamento DI di ogni invocazione, riuso esplicito dello scope, disposal differito, binding query/form aggiornato e primitive SSE uniformi.
+La guida descrive StarterProject con i pacchetti BlazorFeatures e BlazorFeatures.Tools **3.0.0**. Il runtime è sviluppato in [BlazorFeatures.Base](https://github.com/Federicomang/BlazorFeatures.Base) e le integrazioni per eventi e operazioni durabili in [BlazorFeatures.Tools](https://github.com/Federicomang/BlazorFeatures.Tools).
 
 ## 2. Modello mentale
 
@@ -40,43 +31,22 @@ FeatureResponse<MyFeature.Response> result =
 
 Il chiamante non decide se eseguire `HandleClient` o `HandleServer`. Lo decide `FeatureService` in base al runtime corrente.
 
-### 2.1 I tre pacchetti
+### 2.1 Pacchetti e progetti
 
-| Pacchetto | Ruolo | Dove usarlo |
+| Progetto | Responsabilità | Riferimenti principali |
 |---|---|---|
-| `BlazorFeatures.Abstractions` | Contratti minimi indipendenti dall'hosting: request, response, service, context | Librerie di contratti o integrazioni che non necessitano del runtime Blazor completo |
-| `BlazorFeatures.Base.Client` | Discovery, DI, dispatcher, render type, attributi ed estensioni client | Progetto `.Client` e, transitivamente, progetto server |
-| `BlazorFeatures.Base.Server` | Endpoint, integrazione ASP.NET Core/EF Core e utility server | Solo progetto server |
+| `StarterProject.Client` | Feature client, DTO, validatori e configurazione JSON | `BlazorFeatures.Base` |
+| `StarterProject.Client.Web` | Host WebAssembly, percorsi Razor, pagine e servizi MudBlazor | `StarterProject.Client`, `BlazorFeatures.Base.Client.Web`, `BlazorFeatures.Tools.Client.Web` |
+| `StarterProject.Client.App` | Finestra Avalonia vuota su .NET 10 | `StarterProject.Client` |
+| `StarterProject` | Host ASP.NET Core e Interactive Server, feature server, endpoint e operazioni durabili | `StarterProject.Client`, `StarterProject.Client.Web`, `BlazorFeatures.Base.Server.Web`, `BlazorFeatures.Tools.Server.Web` e adapter Hangfire ed EF Core |
 
-Nel repository sorgente, il progetto che produce `BlazorFeatures.Base.Client` si chiama `BlazorFeatures.Base`. Non confondere il nome della cartella/progetto con il `PackageId` NuGet.
+Il server referenzia la libreria client per i contratti `Request/Response` e per le implementazioni di base delle proprie feature. Il riferimento al progetto Web serve al routing Razor e ai componenti interattivi.
 
-### 2.2 Topologia dei progetti
+Un add-on con contratti indipendenti può usare `BlazorFeatures.Abstractions`. Una libreria che implementa feature usa `BlazorFeatures.Base`. L'host sceglie il pacchetto di avvio client o server. I pacchetti `.Web` aggiungono l'integrazione Blazor.
 
-```text
-BlazorFeatures.Abstractions
-          ^
-          |
-BlazorFeatures.Base.Client
-          ^
-          |
-BlazorFeatures.Base.Server
+### 2.2 Avvio locale
 
-StarterProject.Client --------------------> Base.Client
-          ^
-          |
-StarterProject (server) ------------------> Base.Server
-```
-
-Il progetto server referenzia anche `StarterProject.Client`. Questo è intenzionale: il server riusa gli stessi tipi `Request`, `Response` e la classe client come base della propria implementazione.
-
-Per un add-on riutilizzabile, replicare la stessa forma:
-
-```text
-MyAddon.Client  --> BlazorFeatures.Base.Client
-      ^
-      |
-MyAddon.Server  --> MyAddon.Client + BlazorFeatures.Base.Server
-```
+Per l'app Web, avvia `StarterProject/StarterProject.csproj` con la configurazione SQL Server prevista dallo Starter. Per aprire la finestra Avalonia, avvia `StarterProject.Client.App/StarterProject.Client.App.csproj`. L'app desktop contiene solo il template e il riferimento alla libreria condivisa.
 
 ## 3. Contratti fondamentali
 
@@ -222,7 +192,7 @@ In `StarterProject/Web/App.razor`:
 <Routes @rendermode="ApplicationRenderMode" />
 ```
 
-e `Constants.GetApplicationRenderMode(...)` effettua questa conversione:
+e `BlazorFeatures.Base.Shared.Web.Constants.GetApplicationRenderMode(...)` effettua questa conversione:
 
 | `ApplicationRenderType` | Render mode assegnato a `Routes` |
 |---|---|
@@ -243,41 +213,13 @@ Il layout usa `ApplicationRenderType` e `RendererInfo.IsInteractive` per evitare
 
 ### 4.4 Come viene scelto `HandleClient` o `HandleServer`
 
-La scelta non usa `RendererInfo`. `FeatureService` usa:
-
-```csharp
-RuntimeInformation.ProcessArchitecture == Architecture.Wasm
-```
-
-- nel runtime WASM chiama `HandleClient`;
-- in qualunque processo non-WASM chiama `HandleServer`.
-
-Conseguenza: una pagina `InteractiveServer` usa direttamente la feature server; una pagina `InteractiveWebAssembly` usa la feature client, che normalmente chiama un endpoint HTTP.
+Il pacchetto da cui l'host chiama `AddFeatures` determina il ruolo del runtime. WebAssembly usa `Base.Client.Web` e Interactive Server usa `Base.Server.Web`. In un futuro host Avalonia, `Base.Client` selezionerà lo stesso ruolo client anche su un processo desktop.
 
 ## 5. Discovery e registrazione DI
 
-Entrambi gli host chiamano `AddSharedServices()`, che a sua volta chiama `services.AddFeatures()`.
+I due host Blazor chiamano `AddStarterProjectWebServices` per registrare i servizi UI e JSON. Ciascuno chiama poi il proprio `AddFeatures`. L'assembly `StarterProject.Client` è marcato `[FeatureAssembly(RenderType.Client)]` e l'assembly del backend è marcato `[FeatureAssembly(RenderType.Server)]`.
 
-In fase di startup, `AddFeatures` parte per default dagli assembly caricati nell'`AppDomain`, applica le aggiunte/rimozioni configurate in `FeatureConfigBuilder` e considera quelli marcati con `[FeatureAssembly(...)]`. `ScanLoadedAssemblies` vale `true` per compatibilità; impostandolo a `false` vengono analizzati soltanto gli assembly aggiunti esplicitamente.
-
-Per l'ambiente corrente:
-
-1. determina `Client` se l'architettura è WASM, altrimenti `Server`;
-2. registra le implementazioni dell'assembly compatibile con l'ambiente;
-3. cataloga anche gli assembly/feature dell'altro lato, ma non ne registra le implementazioni nel container corrente;
-4. registra `IFeatureService` come scoped;
-5. registra le feature come scoped, salvo override;
-6. registra container, componenti root, policy, option e hook trovati via reflection.
-
-Lo Starter dichiara:
-
-```csharp
-// StarterProject.Client
-[assembly: FeatureAssembly(RenderType.Client)]
-
-// StarterProject server
-[assembly: FeatureAssembly(RenderType.Server)]
-```
+Il server considera gli assembly client e server per discovery e validatori. `AddAdditionalAssemblies` riceve l'assembly che contiene `Routes` e i componenti Razor. `IFeatureRegistry` espone i descrittori e `IFeatureService` risolve le implementazioni attive per il ruolo corrente.
 
 ### 5.1 Perché la coppia client/server risolve correttamente
 
@@ -301,114 +243,21 @@ L'interfaccia generica ereditata è la stessa. Pertanto la risoluzione DI di
 - la classe client nel browser;
 - la classe server nel processo ASP.NET Core.
 
-### 5.2 Registrazione esplicita degli assembly in 1.5.7
+### 5.2 Registrazione esplicita degli assembly
 
-La 1.5.7 consente di rendere deterministica la discovery senza dipendere dal fatto che il runtime abbia già caricato casualmente una DLL:
+`AddFeatures` include per default gli assembly caricati. Per limitare la discovery, imposta `ScanLoadedAssemblies = false` e aggiungi gli assembly applicativi e degli add-on con `AddAssemblyContaining<T>()` o `AddAssemblies(...)`. Ogni assembly esplicito deve avere `[FeatureAssembly(...)]`. L'entry point di avvio fornisce già il runtime handler.
 
-```csharp
-services.AddFeatures(config =>
-{
-    config.ScanLoadedAssemblies = false;
-    config.AddAssemblyContaining<FeatureConfigBuilder>(); // runtime client
-    config.AddAssemblyContaining<ServerFeatureService>(); // runtime server, solo nell'host
-    config.AddAssemblyContaining<MyAddon.Client.AddonAssemblyMarker>();
-    config.AddAssemblyContaining<MyAddon.Server.AddonAssemblyMarker>(); // solo host server
-});
-```
+Il client Web include gli assembly Tools identificati da `BlazorFeaturesToolsClientAssemblyMarker` e `BlazorFeaturesToolsClientWebAssemblyMarker`. Il server include `BlazorFeaturesToolsServerAssemblyMarker`, `BlazorFeaturesToolsServerWebAssemblyMarker` e i marker degli adapter delle operazioni durabili.
 
-API disponibili:
+### 5.3 Configurazione di un futuro client Avalonia
 
-- `AddAssemblyContaining<T>()`: aggiunge l'assembly che contiene `T`;
-- `AddAssemblies(params Assembly[])`: aggiunge assembly già risolti;
-- `RemoveAssembly(Assembly)`: esclude un assembly dalla scansione;
-- `ScanLoadedAssemblies`: include gli assembly già caricati; il default è `true`;
-- `ApplicationRenderType`: configura il cascading value usato dall'app;
-- `OptionsConfigurator` modifica le opzioni di feature e di pacchetto scoperte.
+Quando l'app desktop dovrà chiamare il backend, aggiungi `BlazorFeatures.Base.Client` e `BlazorFeatures.Tools.Client` 3.0.0. Registra `AddStarterProjectClientServices`, poi `AddFeatures` da `BlazorFeatures.Base.Client.Extensions`, includendo la libreria delle feature e il marker Tools client. Configura un `HttpClient` con l'indirizzo e l'autenticazione del backend e chiama `UseFeatures` sul provider costruito.
 
-La lista viene deduplicata prima della scansione. Per gli add-on usare sempre un marker pubblico e `AddAssemblyContaining<T>()`: è più esplicito e verificabile della sola scansione dell'`AppDomain`.
-In modalità esplicita va incluso anche l'assembly runtime attivo (`BlazorFeatures.Base.Client`
-nel browser oppure `BlazorFeatures.Base.Server` nell'host); in caso contrario lo startup
-fallisce indicando che manca il runtime handler.
+Per gli eventi remoti puoi registrare un canale derivato da `NativeSignalREventChannel<TChannel>`. Il backend espone l'hub corrispondente e il client passa il token della propria sessione. Mantieni uno scope DI per finestra o sessione e inoltra al dispatcher Avalonia gli aggiornamenti della UI.
 
-Se `AddSharedServices()` incapsula `AddFeatures()`, farle accettare una callback o una lista di assembly:
+### 5.4 Feature generiche
 
-```csharp
-public static IServiceCollection AddSharedServices(
-    this IServiceCollection services,
-    Action<FeatureConfigBuilder>? configureFeatures = null)
-{
-    services.AddFeatures(configureFeatures);
-    // altri servizi condivisi...
-    return services;
-}
-```
-
-Nel client:
-
-```csharp
-builder.Services.AddSharedServices(config =>
-    config.AddAssemblyContaining<MyAddon.Client.AddonAssemblyMarker>());
-```
-
-Nel server:
-
-```csharp
-builder.Services.AddSharedServices(config =>
-{
-    config.AddAssemblyContaining<MyAddon.Client.AddonAssemblyMarker>();
-    config.AddAssemblyContaining<MyAddon.Server.AddonAssemblyMarker>();
-});
-```
-
-### 5.3 Migrazione dello Starter alla 1.5.7
-
-Aggiornare insieme:
-
-```xml
-<!-- StarterProject.Client.csproj -->
-<PackageReference Include="BlazorFeatures.Base.Client" Version="1.5.7" />
-
-<!-- StarterProject.csproj -->
-<PackageReference Include="BlazorFeatures.Base.Server" Version="1.5.7" />
-```
-
-Differenze rilevanti rispetto alla 1.1.6:
-
-- discovery configurabile tramite `AddAssemblies`, `AddAssemblyContaining<T>` e `RemoveAssembly`;
-- risoluzione di implementazioni feature open-generic tramite `FeatureTypeResolver`;
-- overload HTTP e `FeatureResponse.FromHttpResponse` con `CancellationToken`;
-- primitive SSE in `BlazorFeatures.Abstractions`;
-- ordinamento query esteso con `QueryableFilterOptions<T,K>`;
-- i package client e server marcano anche i propri assembly con `FeatureAssembly(Client/Server)`, permettendo la discovery del corretto handler interno delle policy;
-- le policy vengono raccolte anche dagli assembly del render type opposto, pur senza registrarne le feature nel runtime corrente;
-- `FeaturePolicyTools` è pubblico;
-- autorizzazione eseguita sulla Feature server concreta anche nel percorso in-process;
-- `IFeatureContext` con `OperationId`, origine, catena e valori condivisi;
-- `IHttpFeatureContext` per i risultati HTTP personalizzati senza usare `HttpContext.Items`;
-- `FeatureResponse<T>.StatusCode` per trasportare lo status HTTP;
-- registry immutabile della discovery con validazione anticipata e risoluzione deterministica;
-- `ServerFeatureService` predefinito nel package con autorizzazione e behavior estendibili;
-- diagnostica estensibile tramite `ActivitySource`, `Meter` e logging strutturato.
-
-Differenze introdotte nelle versioni successive e presenti nella 1.5.7:
-
-- `FeatureCallerContext` immutabile con principal e valori catturati prima della creazione dello scope feature;
-- `IFeatureCallerContextEnricher` per aggiungere dati del chiamante senza service locator dentro la feature;
-- rimozione di `IFeaturePrincipalProvider`: autorizzazione e behavior usano `featureContext.CallerContext.User`;
-- uno scope DI asincrono distinto per ogni invocazione, incluse normalmente le feature annidate;
-- riuso opt-in dello scope tramite `UseSameServiceScope` e mantenimento esplicito tramite `DeferScopeDisposalUntil`;
-- `FeatureChain` concorrente a nodi con `NodeId` e relazione padre/figlio;
-- separazione tra `TempValues` e `PermanentValues`;
-- `RunFeatureConfig` per sostituire `IFeatureService` o `JsonSerializerOptions` in una singola esecuzione HTTP;
-- `HttpTools.ToQueryString` e `ToMultipartFormDataContent`, con type hint e file multipart;
-- callback SSE uniforme basata su `SseEvent` e opzione `DeserializeOnlyLastForResponse`.
-- converter JSON per `ObjectValue<T>` e `AsyncObjectValue<T>`; lo stato di sincronizzazione e gli handler `ValueChanged` non attraversano il confine di serializzazione.
-
-Il comportamento base di dispatch client/server, il modello di ereditarietà e `UseFeatureEndpoints` rimangono invariati.
-
-### 5.4 Feature generiche in 1.5.7
-
-La 1.5.7 include `FeatureTypeResolver` per le implementazioni open-generic. La risoluzione segue questo ordine:
+`FeatureTypeResolver` risolve le implementazioni open-generic. La risoluzione segue questo ordine:
 
 1. prova a risolvere direttamente `IBaseFeature<TRequest,TResponse>` da DI;
 2. se non esiste una registrazione chiusa, cerca tra le classi feature generiche scoperte;
@@ -421,7 +270,7 @@ Se non trova alcuna corrispondenza genera `InvalidOperationException`; fa lo ste
 
 ### 5.5 Registro e validazione della discovery
 
-La 1.5.7 costruisce durante `AddFeatures` un registro immutabile, disponibile da DI tramite `IFeatureRegistry` e tramite il compatibile `FeatureSystemContainerService`.
+`AddFeatures` costruisce un registro immutabile, disponibile da DI tramite `IFeatureRegistry` e tramite il compatibile `FeatureSystemContainerService`.
 
 Il registro espone:
 
@@ -862,7 +711,7 @@ La policy client serve a governare l'interfaccia, non sostituisce mai l'autorizz
 
 ### 10.5 Componenti root
 
-I componenti che implementano `IFeatureRootComponent` vengono raccolti in `FeatureRootComponentsManager`. `MainLayout.razor` li rende con `DynamicComponent` prima del layout principale.
+I componenti che implementano `IFeatureRootComponent` vengono raccolti in `FeatureRootComponentsManager`. `MainLayoutWASM.razor` e `MainLayoutServer.razor` li renderizzano nel proprio renderer interattivo.
 
 È utile per provider, modali globali, listener o overlay portati da un add-on. Il componente deve comunque dichiarare o ereditare un render mode compatibile e non deve duplicare provider già presenti.
 
@@ -886,7 +735,7 @@ Lo Starter attuale non effettua questa chiamata nel proprio `ApplicationDbContex
 
 Le opzioni di una feature possono implementare `IFeatureOptions<TFeature>`. Le opzioni condivise da un pacchetto possono implementare direttamente `IFeatureOptions`. `AddFeatures` scopre queste classi negli assembly attivi, applica l'eventuale `OptionsConfigurator` e rende il risultato disponibile tramite `IOptions<TOptions>`.
 
-Per esempio, nel callback di `AddFeatures` (o di `AddSharedServices` nello StarterProject) si può cambiare la dimensione dei batch delle operazioni durevoli:
+Per esempio, nel callback di `AddFeatures` si può cambiare la dimensione dei batch delle operazioni durevoli:
 
 ```csharp
 features.OptionsConfigurator = options =>
@@ -952,25 +801,9 @@ Una implementazione add-on robusta dovrebbe separare:
 
 La `FeatureContext.FeatureChain` può aiutare nel tracciamento di una catena sincrona di feature, ma non sostituisce correlation ID persistenti per messaggi asincroni o distribuiti.
 
-### Stato dell'`EventManager` presente nello Starter
+### Eventi nello Starter
 
-Il codice attuale è uno scheletro utile per il dispatch locale e mostra:
-
-- registrazione singleton;
-- esposizione tramite `IEventManager` con `FeatureOtherImplementation`;
-- subscribe/unsubscribe;
-- serializzazione del payload;
-- intenzione di inoltrare client/server in base a `EventType`.
-
-Non considerarlo ancora un trasporto cross-render-mode completo:
-
-- `StarterProject/Features/Private/EventManager.MapEndpoints` è vuoto;
-- `HandleServer` restituisce subito successo;
-- non esiste il canale server -> browser attivo;
-- i path `send/pipe` non sono mappati;
-- autenticazione, isolamento utenti, retry e reconnessione non sono completati.
-
-Per un nuovo progetto di eventi, riusare il pattern feature e l'interfaccia pubblica, non assumere che l'implementazione Starter sia pronta per produzione.
+Gli host Blazor registrano `BlazorFeatures.Tools.Client.Events.IEventManager` e i servizi Web di Tools. I layout interattivi renderizzano i componenti root scoperti da Base, incluso il bridge degli eventi di Tools. Per aggiungere un evento remoto, definisci il contratto condiviso e il canale, registra l'implementazione client e mappa l'hub corrispondente nel server.
 
 ### Supporto SSE della 1.5.7
 
@@ -1022,7 +855,7 @@ Dipendenze consigliate:
 
 ```text
 MyAddon.Client:
-  BlazorFeatures.Base.Client (stessa versione dello Starter)
+  BlazorFeatures.Base (stessa versione dello Starter)
 
 MyAddon.Server:
   ProjectReference/PackageReference a MyAddon.Client
@@ -1038,7 +871,7 @@ Non aggiungere riferimenti server, EF Core provider, secret o implementazioni pr
 - referenziare `MyAddon.Client`;
 - includere esplicitamente l'assembly con `AddAssemblyContaining<MyAddon.Client.AddonAssemblyMarker>()`;
 - registrare il named/default `HttpClient` atteso dalle feature;
-- chiamare `AddSharedServices()`/`AddFeatures()` una sola volta;
+- chiamare `AddFeatures()` e `UseFeatures()` una sola volta per host;
 - includere assembly di pagine nel `Router` (lo Starter usa `FeatureSystemContainerService.AllAssemblies`);
 - aggiungere eventuali asset statici del Razor Class Library.
 
@@ -1048,7 +881,7 @@ Non aggiungere riferimenti server, EF Core provider, secret o implementazioni pr
 - includere esplicitamente gli assembly client e server con `AddAssemblyContaining<T>()`;
 - registrare dipendenze server, DbContext e option;
 - registrare eventuali `IFeatureCallerContextEnricher` e `IServerFeatureBehavior` specifici dell'host; il package registra già l'enricher di autenticazione e `IServerFeatureService`;
-- chiamare `app.UseFeatureEndpoints()` dopo routing/auth secondo la pipeline desiderata;
+- chiamare `app.UseFeatures()` dopo routing/auth secondo la pipeline desiderata;
 - abilitare entrambi i render mode se l'add-on li usa;
 - aggiungere le assembly UI a `MapRazorComponents(...).AddAdditionalAssemblies(...)` quando necessario;
 - integrare `AddToDbContext` prima di generare migration se l'add-on estende EF Core.
@@ -1059,7 +892,7 @@ Non aggiungere riferimenti server, EF Core provider, secret o implementazioni pr
 2. La classe server deve ereditare la classe client o implementare esattamente la stessa `IBaseFeature<TRequest,TResponse>`.
 3. `HandleServer` nel client deve essere `virtual` se il server lo sovrascrive.
 4. L'assembly deve avere `[FeatureAssembly(RenderType.Client|Server|Both)]`.
-5. Includere esplicitamente l'assembly nella configurazione 1.5.7 di `AddFeatures`.
+5. Includere esplicitamente l'assembly nella configurazione di `AddFeatures`.
 6. Non mettere codice o dipendenze server-only nell'assembly client.
 7. Non confondere `RenderType.Both` con `InteractiveAuto`.
 8. Implementare `IBaseFeatureAuthorization` sulla classe feature server e replicare la policy sull'endpoint HTTP.
@@ -1075,7 +908,7 @@ Non aggiungere riferimenti server, EF Core provider, secret o implementazioni pr
 
 ## 15. Diagnostica e add-on di osservabilita
 
-`BlazorFeatures.Base.Client` produce diagnostica tramite le API standard .NET e non dipende dall'SDK OpenTelemetry:
+`BlazorFeatures.Base` produce diagnostica tramite le API standard .NET e non dipende dall'SDK OpenTelemetry:
 
 - `BlazorFeaturesTelemetry.ActivitySourceName` (`BlazorFeatures`) identifica la sorgente delle tracce;
 - `BlazorFeaturesTelemetry.MeterName` (`BlazorFeatures`) identifica la sorgente delle metriche;
@@ -1096,7 +929,7 @@ builder.Services.Configure<FeatureTelemetryOptions>(options =>
 });
 ```
 
-Un add-on OpenTelemetry separato deve referenziare `BlazorFeatures.Base.Client`, iscrivere il provider alle sorgenti pubbliche e lasciare la scelta dell'exporter all'host:
+Un add-on OpenTelemetry separato deve referenziare `BlazorFeatures.Base`, iscrivere il provider alle sorgenti pubbliche e lasciare la scelta dell'exporter all'host:
 
 ```csharp
 builder.Services.AddOpenTelemetry()
@@ -1127,7 +960,7 @@ Per ogni feature/add-on verificare almeno:
 
 ## 17. Procedura per un agente che crea un nuovo add-on
 
-1. Verificare che host e add-on usino tutti BlazorFeatures 1.5.7.
+1. Verificare che host e add-on usino BlazorFeatures 3.0.0.
 2. Identificare i runtime supportati e i render mode dei componenti consumatori.
 3. Creare la coppia `Addon.Client`/`Addon.Server` e i relativi `AssemblyInfo.cs`.
 4. Definire nel client il contratto serializzabile `Request/Response` e il path API.
@@ -1143,18 +976,18 @@ Per ogni feature/add-on verificare almeno:
 ## 18. Riferimenti rapidi nel repository Starter
 
 - bootstrap server: `StarterProject/Program.cs`;
-- bootstrap WASM: `StarterProject.Client/Program.cs`;
+- bootstrap WASM: `StarterProject.Client.Web/Program.cs`;
 - registrazione condivisa: `StarterProject.Client/Extensions/ServiceExtensions.cs`;
 - selezione render mode globale: `StarterProject/Web/App.razor`;
-- assembly aggiuntivi del router: `StarterProject.Client/Routes.razor`;
-- layout multi-renderer: `StarterProject.Client/Layout/MainLayout/`;
+- assembly aggiuntivi del router: `StarterProject.Client.Web/Routes.razor`;
+- layout multi-renderer: `StarterProject.Client.Web/Layout/MainLayout/`;
 - cattura dati del chiamante: `StarterProject/Infrastructure/FeatureContextEnricher.cs` e `StarterProject/Extensions/FeatureCallerContextExtensions.cs`;
 - arricchimento claim e dati request-scoped: `StarterProject/Infrastructure/ClaimsEnricher.cs` e `StarterProject/Extensions/HttpContextExtensions.cs`;
 - validazione server estendibile: `StarterProject/Features/FluentValidationFeatureBehavior.cs`;
 - esempio GET: `StarterProject.Client/Features/Identity/GetUsers.cs` e `StarterProject/Features/Identity/GetUsers.cs`;
 - esempio login browser-mediated: coppia `Features/Identity/DoLogin.cs`;
 - esempio feature annidata: `StarterProject/Features/Identity/CreateUser.cs`;
-- prototipo eventi: coppia `Features/Private/EventManager.cs`.
+- eventi: marker Tools Web nei due bootstrap e componenti root nei layout interattivi.
 
 ## 19. Sintesi finale
 
@@ -1163,9 +996,9 @@ Il sistema realizza un'unica API applicativa (`IFeatureService.Run`) sopra due m
 ```text
 stesso Request/Response
         |
-        +-- runtime WASM   -> HandleClient -> HTTP -> endpoint -> HandleServer
+        +-- runtime client -> HandleClient -> HTTP -> endpoint -> HandleServer
         |
         +-- runtime server -> HandleServer diretto
 ```
 
-La separazione Client/Server protegge il confine browser-server e consente alla stessa UI di funzionare in render mode differenti. La 1.5.7 aggiunge un secondo confine altrettanto importante: ogni invocazione cattura il proprio caller e possiede normalmente il proprio scope DI, mentre contesto logico, valori permanenti e telemetria possono continuare lungo la catena. Gli add-on devono preservare entrambi i confini, rendere esplicita la discovery degli assembly, duplicare correttamente i controlli di sicurezza sui due percorsi e trattare endpoint, UI globale, policy, database ed eventi come capacità opzionali costruite attorno alla feature, non come eccezioni al modello.
+La separazione Client/Server protegge il confine browser-server e consente alla stessa UI di funzionare in render mode differenti. Per ogni runtime vale anche il confine tra invocazioni: ogni invocazione cattura il proprio caller e possiede normalmente il proprio scope DI, mentre contesto logico, valori permanenti e telemetria possono continuare lungo la catena. Gli add-on devono preservare entrambi i confini, rendere esplicita la discovery degli assembly, duplicare correttamente i controlli di sicurezza sui due percorsi e trattare endpoint, UI globale, policy, database ed eventi come capacità opzionali costruite attorno alla feature, non come eccezioni al modello.

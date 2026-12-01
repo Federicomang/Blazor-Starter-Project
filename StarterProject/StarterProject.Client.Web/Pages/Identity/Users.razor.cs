@@ -1,11 +1,11 @@
 ﻿using BlazorFeatures.Abstractions;
 using MudBlazor;
-using StarterProject.Client.Components;
-using StarterProject.Client.Extensions;
 using StarterProject.Client.Features.Identity;
 using StarterProject.Client.Features.Identity.Models;
+using StarterProject.Client.Web.Components;
+using StarterProject.Client.Web.Extensions;
 
-namespace StarterProject.Client.Pages.Identity
+namespace StarterProject.Client.Web.Pages.Identity
 {
     public partial class Users
     {

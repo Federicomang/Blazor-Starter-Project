@@ -1,9 +1,9 @@
 ﻿using BlazorFeatures.Abstractions;
 using BlazorFeatures.Base.Server;
 using BlazorFeatures.Base.Server.Extensions;
-using BlazorFeatures.Tools.Client;
 using BlazorFeatures.Tools.Server;
 using BlazorFeatures.Tools.Server.Operations;
+using BlazorFeatures.Tools.Server.Web;
 using BlazorFeatures.Tools.Operations.EntityFrameworkCore;
 using BlazorFeatures.Tools.Operations.Hangfire;
 using Duende.AccessTokenManagement;
@@ -21,8 +21,8 @@ using OpenIddict.Abstractions;
 using OpenIddict.Validation.AspNetCore;
 using Scalar.AspNetCore;
 using StarterProject.Client;
-using StarterProject.Client.Extensions;
 using StarterProject.Client.Features.Identity;
+using StarterProject.Client.Web;
 using StarterProject.Database;
 using StarterProject.Database.Entities;
 using StarterProject.Database.Entities.OpenIddict;
@@ -38,11 +38,13 @@ using StarterProject.Tools;
 using StarterProject.Web;
 using System.Reflection;
 using System.Text.Json;
+using ServerWebFeatures = BlazorFeatures.Base.Server.Web.Extensions.ServiceExtensions;
 using static StarterProject.Extensions.HttpContextExtensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var clientAssembly = typeof(Routes).Assembly;
+var clientFeatureAssembly = typeof(ApplicationConstants).Assembly;
+var clientWebAssembly = typeof(Routes).Assembly;
 var thisAssembly = typeof(App).Assembly;
 
 // Add services to the container.
@@ -226,7 +228,7 @@ builder.Services.AddOpenIddict()
         opt.UseAspNetCore();
     });
 
-builder.Services.AddValidatorsFromAssemblies([thisAssembly, clientAssembly], includeInternalTypes: true);
+builder.Services.AddValidatorsFromAssemblies([thisAssembly, clientFeatureAssembly, clientWebAssembly], includeInternalTypes: true);
 
 builder.Services.AddAuthorization(options =>
 {
@@ -262,14 +264,15 @@ builder.Services.AddDbContextFactory<ApplicationDbContext>((sp, options) =>
 }, ServiceLifetime.Scoped);
 
 builder.Services.AddServerFeatureBehavior<FluentValidationFeatureBehavior>();
-builder.Services.AddSharedServices(features =>
+builder.Services.AddStarterProjectWebServices();
+ServerWebFeatures.AddFeatures(builder.Services, features =>
 {
     features.SetDefaultDb<ApplicationDbContext>(applicationConnection);
     features.AddAssemblies(
-        clientAssembly,
+        clientFeatureAssembly,
         thisAssembly,
-        typeof(BlazorFeaturesToolsClientAssemblyMarker).Assembly,
-        typeof(BlazorFeaturesToolsServerAssemblyMarker).Assembly);
+        typeof(BlazorFeaturesToolsServerAssemblyMarker).Assembly,
+        typeof(BlazorFeaturesToolsServerWebAssemblyMarker).Assembly);
     features.AddAssemblyContaining<EntityFrameworkDurableOperationStartupOptions>();
     features.AddAssemblyContaining<HangfireDurableOperationStartupOptions>();
     features.OptionsConfigurator = options =>
@@ -447,6 +450,6 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode()
     .AddInteractiveWebAssemblyRenderMode()
-    .AddAdditionalAssemblies(clientAssembly);
+    .AddAdditionalAssemblies(clientWebAssembly);
 
 app.Run();
